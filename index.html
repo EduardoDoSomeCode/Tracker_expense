@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CommTrack SQL | Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <script>tailwind.config = { darkMode: 'class' }</script>
+    <style>
+        .modal-active { display: flex !important; }
+        #notification-container { pointer-events: none; }
+        .toast { pointer-events: auto; animation: slideIn 0.3s ease-out forwards; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 min-h-screen">
+
+    <div id="notification-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-3 w-80"></div>
+
+    <div class="max-w-6xl mx-auto px-4 py-10">
+        <header class="mb-8 flex flex-wrap justify-between items-center bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800">
+            <div class="mb-4 md:mb-0">
+                <h1 class="text-3xl font-black text-indigo-600 dark:text-indigo-400">CommTrack</h1>
+                <p class="text-slate-500 text-sm">SQLite Registry with Toast Notifications</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="document.getElementById('importFile').click()" class="text-xs font-bold uppercase text-slate-400 hover:text-indigo-500 transition-colors">Import DB</button>
+                <input type="file" id="importFile" class="hidden" accept=".sqlite,.db,application/json" onchange="importDB(event)">
+                <button onclick="toggleDarkMode()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:ring-2 ring-indigo-500 transition-all">
+                    <span id="themeIcon">🌙</span>
+                </button>
+                <div class="text-right border-l dark:border-slate-800 pl-4">
+                    <label class="block text-[10px] font-bold uppercase text-slate-400">Total Budget</label>
+                    <input type="number" id="budgetInput" class="text-2xl font-bold bg-transparent border-b-2 border-indigo-200 dark:border-slate-700 focus:border-indigo-600 outline-none w-28 text-right">
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800">
+                <p class="text-xs font-bold uppercase text-slate-400 mb-1">Total Spent</p>
+                <div id="totalSpent" class="text-3xl font-bold text-rose-500">$0.00</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800">
+                <p class="text-xs font-bold uppercase text-slate-400 mb-1">Remaining</p>
+                <div id="remainingBudget" class="text-3xl font-bold text-emerald-500">$0.00</div>
+            </div>
+            <button onclick="exportCSV()" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-3xl font-bold shadow-lg shadow-indigo-200 dark:shadow-none transition-all py-4">
+                Download .CSV Report
+            </button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 items-end">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase text-slate-400 ml-1">Artist</label>
+                    <input type="text" id="artist" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase text-slate-400 ml-1">Comm Name</label>
+                    <input type="text" id="title" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase text-slate-400 ml-1">Price</label>
+                    <input type="number" id="price" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase text-slate-400 ml-1">Start Date</label>
+                    <input type="date" id="dateStart" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border dark:border-slate-700 outline-none">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase text-slate-400 ml-1">Sent Date</label>
+                    <input type="date" id="dateSent" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border dark:border-slate-700 outline-none">
+                </div>
+                <button onclick="addCommission()" class="bg-indigo-600 text-white font-bold py-2.5 rounded-xl hover:bg-indigo-700 transition-all">Add Entry</button>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 dark:bg-slate-800/50 border-b dark:border-slate-800">
+                        <tr>
+                            <th class="p-5 text-[10px] font-bold uppercase text-slate-400">Artist Name</th>
+                            <th class="p-5 text-[10px] font-bold uppercase text-slate-400">Project</th>
+                            <th class="p-5 text-[10px] font-bold uppercase text-slate-400">Cost</th>
+                            <th class="p-5 text-[10px] font-bold uppercase text-slate-400">Timeline</th>
+                            <th class="p-5 text-[10px] font-bold uppercase text-slate-400 text-center">Manage</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y dark:divide-slate-800"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4 z-50">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] p-10 shadow-2xl border dark:border-slate-800">
+            <h2 class="text-2xl font-black mb-2">Edit Registry</h2>
+            <p class="text-slate-500 text-sm mb-8">Update commission details in SQLite.</p>
+            <input type="hidden" id="editId">
+            <div class="space-y-4">
+                <input type="text" id="editArtist" class="w-full bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500" placeholder="Artist">
+                <input type="text" id="editTitle" class="w-full bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500" placeholder="Comm Name">
+                <input type="number" id="editPrice" class="w-full bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 outline-none focus:ring-2 ring-indigo-500" placeholder="Price">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="space-y-1"><label class="text-[10px] font-bold uppercase text-slate-400 ml-2">Start</label><input type="date" id="editDateStart" class="w-full bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 outline-none"></div>
+                    <div class="space-y-1"><label class="text-[10px] font-bold uppercase text-slate-400 ml-2">Sent</label><input type="date" id="editDateSent" class="w-full bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 outline-none"></div>
+                </div>
+            </div>
+            <div class="flex gap-4 mt-10">
+                <button onclick="closeModal()" class="flex-1 py-4 font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-colors">Cancel</button>
+                <button onclick="saveEdit()" class="flex-1 py-4 font-bold bg-indigo-600 text-white rounded-2xl hover:bg-indigo-700 shadow-xl shadow-indigo-500/20 transition-all">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let db;
+        const config = { locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}` };
+
+        // --- Notification System ---
+        function notify(msg, type = 'success') {
+            const container = document.getElementById('notification-container');
+            const toast = document.createElement('div');
+            const colors = type === 'success' ? 'bg-emerald-500' : 'bg-rose-500';
+            toast.className = `toast ${colors} text-white px-6 py-4 rounded-2xl shadow-xl font-bold flex items-center justify-between`;
+            toast.innerHTML = `<span>${msg}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        // --- Theme & DB ---
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            document.getElementById('themeIcon').innerText = isDark ? '☀️' : '🌙';
+        }
+
+        async function initDB() {
+            const SQL = await initSqlJs(config);
+            const savedData = localStorage.getItem("comm_db");
+            if (savedData) {
+                db = new SQL.Database(new Uint8Array(JSON.parse(savedData)));
+            } else {
+                db = new SQL.Database();
+                db.run("CREATE TABLE commissions (id INTEGER PRIMARY KEY AUTOINCREMENT, artist TEXT, title TEXT, price REAL, dateStart TEXT, dateSent TEXT);");
+            }
+            document.getElementById('budgetInput').value = localStorage.getItem("comm_budget") || 0;
+            render();
+        }
+
+        function saveToDisk() {
+            localStorage.setItem("comm_db", JSON.stringify(Array.from(db.export())));
+            localStorage.setItem("comm_budget", document.getElementById('budgetInput').value);
+        }
+
+        async function importDB(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async function() {
+                const SQL = await initSqlJs(config);
+                db = new SQL.Database(new Uint8Array(reader.result));
+                saveToDisk(); render();
+                notify("Database imported successfully!");
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function addCommission() {
+            const vals = ['artist','title','price','dateStart','dateSent'].map(id => document.getElementById(id).value);
+            if(!vals[0] || !vals[2]) return notify("Missing Artist or Price!", "error");
+            db.run("INSERT INTO commissions (artist, title, price, dateStart, dateSent) VALUES (?,?,?,?,?)", vals);
+            saveToDisk(); render();
+            ['artist','title','price','dateStart','dateSent'].forEach(id => document.getElementById(id).value = '');
+            notify("Commission added to registry.");
+        }
+
+        function openEditModal(id) {
+            const res = db.exec("SELECT * FROM commissions WHERE id=?", [id])[0].values[0];
+            document.getElementById('editId').value = res[0];
+            document.getElementById('editArtist').value = res[1];
+            document.getElementById('editTitle').value = res[2];
+            document.getElementById('editPrice').value = res[3];
+            document.getElementById('editDateStart').value = res[4];
+            document.getElementById('editDateSent').value = res[5] || '';
+            document.getElementById('editModal').classList.add('modal-active');
+        }
+
+        function closeModal() { document.getElementById('editModal').classList.remove('modal-active'); }
+
+        function saveEdit() {
+            const id = document.getElementById('editId').value;
+            const vals = ['editArtist','editTitle','editPrice','editDateStart','editDateSent'].map(id => document.getElementById(id).value);
+            db.run("UPDATE commissions SET artist=?, title=?, price=?, dateStart=?, dateSent=? WHERE id=?", [...vals, id]);
+            saveToDisk(); render(); closeModal();
+            notify("Registry updated.");
+        }
+
+        function deleteComm(id) {
+            db.run("DELETE FROM commissions WHERE id=?", [id]);
+            saveToDisk(); render();
+            notify("Entry removed.", "error");
+        }
+
+        function render() {
+            const res = db.exec("SELECT * FROM commissions");
+            const tableBody = document.getElementById('tableBody');
+            tableBody.innerHTML = '';
+            let totalSpent = 0;
+            if (res.length > 0) {
+                res[0].values.forEach(row => {
+                    totalSpent += row[3];
+                    tableBody.innerHTML += `
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                            <td class="p-5 font-bold text-indigo-600 dark:text-indigo-400">${row[1]}</td>
+                            <td class="p-5 text-slate-500 dark:text-slate-400 text-sm font-medium">${row[2]}</td>
+                            <td class="p-5 font-mono font-black text-lg">$${row[3].toFixed(2)}</td>
+                            <td class="p-5 text-[10px] font-bold text-slate-400 tracking-tighter uppercase leading-none">
+                                <div class="mb-1">Start: ${row[4]}</div>
+                                <div class="${row[5] ? 'text-emerald-500' : ''}">Sent: ${row[5] || 'PENDING'}</div>
+                            </td>
+                            <td class="p-5">
+                                <div class="flex justify-center gap-3">
+                                    <button onclick="openEditModal(${row[0]})" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-blue-500 hover:bg-blue-500 hover:text-white transition-all">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                    </button>
+                                    <button onclick="deleteComm(${row[0]})" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-rose-500 hover:bg-rose-500 hover:text-white transition-all">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>`;
+                });
+            }
+            const budget = parseFloat(document.getElementById('budgetInput').value) || 0;
+            document.getElementById('totalSpent').innerText = `$${totalSpent.toFixed(2)}`;
+            document.getElementById('remainingBudget').innerText = `$${(budget - totalSpent).toFixed(2)}`;
+        }
+
+        function exportCSV() {
+            const res = db.exec("SELECT artist, title, price, dateStart, dateSent FROM commissions");
+            if (res.length === 0) return notify("Registry is empty", "error");
+            let csv = "Artist,Title,Price,Start,Sent\n" + res[0].values.map(r => r.join(",")).join("\n");
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = "commission_backup.csv"; a.click();
+            notify("CSV Exported!");
+        }
+
+        document.getElementById('budgetInput').oninput = () => { saveToDisk(); render(); };
+        if (localStorage.getItem('theme') === 'dark' || !('theme' in localStorage)) { 
+            document.documentElement.classList.add('dark'); 
+            document.getElementById('themeIcon').innerText = '☀️'; 
+        } else {
+            document.documentElement.classList.remove('dark');
+            document.getElementById('themeIcon').innerText = '🌙';
+        }
+        initDB();
+    </script>
+</body>
+</html>
